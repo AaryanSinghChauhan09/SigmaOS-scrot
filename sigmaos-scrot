@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# sigmaos-scrot — screenshot tool for SigmaOS.
+# Prefers grim+slurp (Wayland/wlroots), falls back to scrot (X11),
+# maim, or ImageMagick import. Saves to ~/Pictures/Screenshots.
+# Inspired by scrot(1), flameshot, and GNOME Screenshot.
+#
+# Commands:
+#   sigmaos-scrot              Full screen -> timestamped PNG
+#   sigmaos-scrot region       Interactive region select (slurp)
+#   sigmaos-scrot window       Active window (backend permitting)
+#   sigmaos-scrot delay N      Full screen after N seconds
+#   -h, --help                 Show this help
+#
+# Exit code: 0 ok, 1 usage/cancelled, 2 no backend.
+
+set -u
+PROG="sigmaos-scrot"
+SHOT_DIR="${SIGMAOS_SHOT_DIR:-$HOME/Pictures/Screenshots}"
+STAMP=$(date +%Y%m%d-%H%M%S)
+
+usage() {
+    cat <<EOF
+Usage: $PROG [command] [seconds]
+
+  (none)        Full-screen screenshot -> $SHOT_DIR/$STAMP.png
+  region        Interactive region select (needs slurp)
+  window        Active-window capture (X11 scrot -u)
+  delay N       Full screen after N seconds
+  -h, --help    Show this help
+EOF
+}
+
+session_type() {
+    if [[ -n "${WAYLAND_DISPLAY:-}" ]]; then echo wayland
+    elif [[ -n "${DISPLAY:-}" ]]; then echo x11
+    else echo unknown; fi
+}
+
+pick_backend() {
+    local st; st=$(session_type)
+    if [[ "$st" == wayland ]]; then
+        command -v grim >/dev/null 2>&1 && { echo "grim"; return; }
+        command -v wayshot >/dev/null 2>&1 && { echo "wayshot"; return; }
+    fi
+    command -v scrot >/dev/null 2>&1 && { echo "scrot"; return; }
+    command -v maim >/dev/null 2>&1 && { echo "maim"; return; }
+    command -v import >/dev/null 2>&1 && { echo "import"; return; }
+    return 2
+}
+
+ensure_dir() { mkdir -p "$SHOT_DIR"; }
+
+cmd_full() {
+    local delay="${1:-0}"
+    local be; be=$(pick_backend) || { echo "$PROG: no screenshot backend (grim/scrot/maim/import)" >&2; return 2; }
+    ensure_dir
+    local out="$SHOT_DIR/$STAMP.png"
+    [[ "$delay" != "0" ]] && sleep "$delay"
+    case "$be" in
+        grim)     grim "$out" ;;
+        wayshot)  wayshot -m output -o "$out" ;;
+        scrot)    scrot -z "$out" ;;
+        maim)     maim --format=png "$out" ;;
+        import)   import -window root "$out" ;;
+    esac && echo "saved: $out"
+}
+
+cmd_region() {
+    if command -v grim >/dev/null 2>&1 && command -v slurp >/dev/null 2>&1; then
+        ensure_dir; local out="$SHOT_DIR/$STAMP-region.png"
+        grim -g "$(slurp)" "$out" && echo "saved: $out"
+    elif command -v scrot >/dev/null 2>&1; then
+        ensure_dir; local out="$SHOT_DIR/$STAMP-region.png"
+        scrot -s "$out" && echo "saved: $out"
+    else
+        echo "$PROG: region capture needs grim+slurp (Wayland) or scrot -s (X11)" >&2; return 2
+    fi
+}
+
+cmd_window() {
+    if command -v scrot >/dev/null 2>&1; then
+        ensure_dir; local out="$SHOT_DIR/$STAMP-window.png"
+        scrot -u "$out" && echo "saved: $out"
+    else
+        echo "$PROG: window capture needs scrot (X11)" >&2; return 2
+    fi
+}
+
+case "${1:-full}" in
+    ""|full)   shift 2>/dev/null; cmd_full "$@" ;;
+    region)   cmd_region ;;
+    window)   cmd_window ;;
+    delay)    shift; cmd_full "$@" ;;
+    -h|--help|help) usage; exit 0 ;;
+    *) echo "$PROG: unknown command: $1" >&2; usage >&2; exit 1 ;;
+esac
