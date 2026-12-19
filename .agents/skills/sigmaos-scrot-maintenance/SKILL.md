@@ -1,6 +1,6 @@
 ---
 name: sigmaos-scrot-maintenance
-description: Maintain SigmaOS-scrot (sigmaos): Screenshot tool — grim/slurp, scrot, maim, import backends.
+description: "Maintain SigmaOS-scrot (sigmaos): Screenshot tool — grim/slurp, scrot, maim, import backends."
 ---
 
 # SigmaOS-scrot Maintenance & Parity Skill
