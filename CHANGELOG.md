@@ -1,12 +1,11 @@
 # Changelog
 
-All notable changes to `SigmaOS-scrot` are documented in this file.
-
-The format is based on Keep a Changelog, and this project adheres to
-Semantic Versioning for its component contract.
-
-## [Unreleased]
+## Unreleased
 
 ### Added
 
-- Initial SigmaOS component implementation: Screenshot tool — grim/slurp, scrot, maim, import backends.
+- initial scrot component (2026-12-06, `e0ebcb3`)
+
+### Changed
+
+- tools-sigmaos.sh: replace stub with working interconnect tool (2026-12-08, `11a379a`)
