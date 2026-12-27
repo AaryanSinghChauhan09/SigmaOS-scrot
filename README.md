@@ -2,7 +2,7 @@
 
 - **Description:** Screenshot tool — grim/slurp, scrot, maim, import backends.
 - **Kind:** system_tool
-- **Language:** Shell · **Maturity:** Stable
+- **Language:** shell · **Maturity:** Stable
 - **Implementation:** shell tool(s): `sigmaos-scrot`
 - **Tests:** `tests/` present
 - **Provides:** `desktop`
@@ -14,6 +14,9 @@ sigmaos-scrot              Full screen -> timestamped PNG
   sigmaos-scrot region       Interactive region select (slurp)
   sigmaos-scrot window       Active window (backend permitting)
   sigmaos-scrot delay N      Full screen after N seconds
+  sigmaos-scrot backends     Probe available capture backends
+  sigmaos-scrot list [N]     List recent screenshots
+  sigmaos-scrot last         Open most recent screenshot
   -h, --help                 Show this help
 
 Exit code: 0 ok, 1 usage/cancelled, 2 no backend.
@@ -21,7 +24,7 @@ Exit code: 0 ok, 1 usage/cancelled, 2 no backend.
 
 ## Test evidence
 
-bash -n clean; verified via grim/slurp stub — full/region capture, collision-safe names, list
+bash -n clean; verified via grim/slurp stub (full/region capture, unique names, list)
 
 ## Quick start
 
