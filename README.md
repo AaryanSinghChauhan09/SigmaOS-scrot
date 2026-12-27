@@ -21,7 +21,7 @@ Exit code: 0 ok, 1 usage/cancelled, 2 no backend.
 
 ## Test evidence
 
-bash -n clean
+bash -n clean; verified via grim/slurp stub — full/region capture, collision-safe names, list
 
 ## Quick start
 

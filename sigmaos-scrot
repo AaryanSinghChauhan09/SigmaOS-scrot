@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # sigmaos-scrot — screenshot tool for SigmaOS.
 # Prefers grim+slurp (Wayland/wlroots), falls back to scrot (X11),
-# maim, or ImageMagick import. Saves to ~/Pictures/Screenshots.
+# maim, or ImageMagick import. Saves to ~/Pictures/Screenshots with
+# collision-safe timestamped names. Adds backend probing, shot
+# listing, and open-last helpers.
 # Inspired by scrot(1), flameshot, and GNOME Screenshot.
 #
 # Commands:
@@ -9,6 +11,9 @@
 #   sigmaos-scrot region       Interactive region select (slurp)
 #   sigmaos-scrot window       Active window (backend permitting)
 #   sigmaos-scrot delay N      Full screen after N seconds
+#   sigmaos-scrot backends     Probe available capture backends
+#   sigmaos-scrot list [N]     List recent screenshots
+#   sigmaos-scrot last         Open most recent screenshot
 #   -h, --help                 Show this help
 #
 # Exit code: 0 ok, 1 usage/cancelled, 2 no backend.
@@ -16,16 +21,18 @@
 set -u
 PROG="sigmaos-scrot"
 SHOT_DIR="${SIGMAOS_SHOT_DIR:-$HOME/Pictures/Screenshots}"
-STAMP=$(date +%Y%m%d-%H%M%S)
 
 usage() {
     cat <<EOF
 Usage: $PROG [command] [seconds]
 
-  (none)        Full-screen screenshot -> $SHOT_DIR/$STAMP.png
+  (none)        Full-screen screenshot -> $SHOT_DIR/<timestamp>.png
   region        Interactive region select (needs slurp)
   window        Active-window capture (X11 scrot -u)
   delay N       Full screen after N seconds
+  backends      Probe which capture backends are usable
+  list [N]      List N most recent screenshots (default 10)
+  last          Open most recent screenshot
   -h, --help    Show this help
 EOF
 }
@@ -36,41 +43,83 @@ session_type() {
     else echo unknown; fi
 }
 
+have() { command -v "$1" >/dev/null 2>&1; }
+
 pick_backend() {
     local st; st=$(session_type)
     if [[ "$st" == wayland ]]; then
-        command -v grim >/dev/null 2>&1 && { echo "grim"; return; }
-        command -v wayshot >/dev/null 2>&1 && { echo "wayshot"; return; }
+        have grim && { echo grim; return; }
+        have wayshot && { echo wayshot; return; }
     fi
-    command -v scrot >/dev/null 2>&1 && { echo "scrot"; return; }
-    command -v maim >/dev/null 2>&1 && { echo "maim"; return; }
-    command -v import >/dev/null 2>&1 && { echo "import"; return; }
+    have scrot && { echo scrot; return; }
+    have maim && { echo maim; return; }
+    have import && { echo import; return; }
     return 2
 }
 
 ensure_dir() { mkdir -p "$SHOT_DIR"; }
 
+unique_name() { # base.png -> non-colliding path in SHOT_DIR
+    local base="$1" out="$SHOT_DIR/$1" i=1
+    while [[ -e "$out" ]]; do
+        out="$SHOT_DIR/${base%.png}-$i.png"; i=$((i+1))
+    done
+    echo "$out"
+}
+
+run_capture() { # backend outfile [extra args...]
+    local be="$1" out="$2"; shift 2
+    case "$be" in
+        grim)     grim "$@" "$out" ;;
+        wayshot)  wayshot -m output -o "$out" ;;
+        scrot)    scrot "$@" "$out" ;;
+        maim)     maim --format=png "$@" "$out" ;;
+        import)   import -window root "$out" ;;
+    esac
+}
+
+cmd_backends() {
+    local st; st=$(session_type)
+    printf '%-10s %s\n' session "$st"
+    for b in grim wayshot slurp scrot maim import flameshot; do
+        if have "$b"; then
+            printf '  %-10s available\n' "$b"
+        else
+            printf '  %-10s -\n' "$b"
+        fi
+    done
+    local be; be=$(pick_backend 2>/dev/null) && printf 'selected:   %s\n' "$be" || \
+        echo "selected:   none"
+    # region support note
+    if [[ "$st" == wayland ]]; then
+        have slurp && echo "region:     grim -g \$(slurp) supported" || \
+            echo "region:     needs slurp for geometry"
+    else
+        have scrot && echo "region:     scrot -s supported" || echo "region:     needs scrot"
+    fi
+}
+
 cmd_full() {
     local delay="${1:-0}"
+    [[ "$delay" =~ ^[0-9]+$ ]] || { echo "Usage: $PROG [delay N]" >&2; return 1; }
     local be; be=$(pick_backend) || { echo "$PROG: no screenshot backend (grim/scrot/maim/import)" >&2; return 2; }
     ensure_dir
-    local out="$SHOT_DIR/$STAMP.png"
+    local stamp out
+    stamp=$(date +%Y%m%d-%H%M%S)
+    out=$(unique_name "$stamp.png")
     [[ "$delay" != "0" ]] && sleep "$delay"
-    case "$be" in
-        grim)     grim "$out" ;;
-        wayshot)  wayshot -m output -o "$out" ;;
-        scrot)    scrot -z "$out" ;;
-        maim)     maim --format=png "$out" ;;
-        import)   import -window root "$out" ;;
-    esac && echo "saved: $out"
+    run_capture "$be" "$out" && echo "saved: $out"
 }
 
 cmd_region() {
-    if command -v grim >/dev/null 2>&1 && command -v slurp >/dev/null 2>&1; then
-        ensure_dir; local out="$SHOT_DIR/$STAMP-region.png"
+    local be; be=$(pick_backend) || { echo "$PROG: no screenshot backend" >&2; return 2; }
+    ensure_dir
+    local stamp out
+    stamp=$(date +%Y%m%d-%H%M%S)
+    out=$(unique_name "$stamp-region.png")
+    if [[ "$be" == grim ]] && have slurp; then
         grim -g "$(slurp)" "$out" && echo "saved: $out"
-    elif command -v scrot >/dev/null 2>&1; then
-        ensure_dir; local out="$SHOT_DIR/$STAMP-region.png"
+    elif [[ "$be" == scrot ]]; then
         scrot -s "$out" && echo "saved: $out"
     else
         echo "$PROG: region capture needs grim+slurp (Wayland) or scrot -s (X11)" >&2; return 2
@@ -78,12 +127,32 @@ cmd_region() {
 }
 
 cmd_window() {
-    if command -v scrot >/dev/null 2>&1; then
-        ensure_dir; local out="$SHOT_DIR/$STAMP-window.png"
-        scrot -u "$out" && echo "saved: $out"
-    else
-        echo "$PROG: window capture needs scrot (X11)" >&2; return 2
-    fi
+    have scrot || { echo "$PROG: window capture needs scrot (X11)" >&2; return 2; }
+    ensure_dir
+    local stamp out
+    stamp=$(date +%Y%m%d-%H%M%S)
+    out=$(unique_name "$stamp-window.png")
+    scrot -u "$out" && echo "saved: $out"
+}
+
+cmd_list() {
+    local n="${1:-10}"
+    [[ "$n" =~ ^[0-9]+$ ]] || { echo "Usage: $PROG list [N]" >&2; return 1; }
+    [[ -d "$SHOT_DIR" ]] || { echo "(no screenshots yet — $SHOT_DIR)"; return 0; }
+    ls -lt "$SHOT_DIR"/*.png 2>/dev/null | head -"$n" || \
+        echo "(no .png files in $SHOT_DIR)"
+}
+
+cmd_last() {
+    local f
+    f=$(ls -t "$SHOT_DIR"/*.png 2>/dev/null | head -1)
+    [[ -n "$f" ]] || { echo "$PROG: no screenshots in $SHOT_DIR" >&2; return 1; }
+    echo "$f"
+    # open with sensible viewer
+    if have xdg-open; then xdg-open "$f" >/dev/null 2>&1 &
+    elif have display; then display "$f" >/dev/null 2>&1 &
+    elif have feh; then feh "$f" >/dev/null 2>&1 &
+    else echo "(no image viewer found — path printed above)"; fi
 }
 
 case "${1:-full}" in
@@ -91,6 +160,9 @@ case "${1:-full}" in
     region)   cmd_region ;;
     window)   cmd_window ;;
     delay)    shift; cmd_full "$@" ;;
+    backends) cmd_backends ;;
+    list)     shift; cmd_list "$@" ;;
+    last)     cmd_last ;;
     -h|--help|help) usage; exit 0 ;;
     *) echo "$PROG: unknown command: $1" >&2; usage >&2; exit 1 ;;
 esac
