@@ -71,7 +71,7 @@ Maintainer: SigmaOS Contributors <sigmaos@users.noreply.github.com>
 Section: utils
 Priority: optional
 Description: Screenshot tool — grim/slurp, scrot, maim, import backends.
- Screenshot tool — grim/slurp, scrot, maim, import backends.
+ SigmaOS component: Screenshot tool — grim/slurp, scrot, maim, import backends.
 CTL
 
 PKG_DESC="$(sed -n 's/^Description: //p' "${STAGE}/DEBIAN/control" | head -1)"
