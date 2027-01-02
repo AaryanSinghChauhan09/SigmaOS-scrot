@@ -1,6 +1,7 @@
 ## SigmaOS-scrot
 
 - [Home](Home.md)
+- [Development-Plan](Development-Plan.md) — SigmaOS-scrot — Development Plan
 - [scrot_Wiki](scrot_Wiki.md) — SigmaOS-scrot Component Wiki
 
 ## Fleet
