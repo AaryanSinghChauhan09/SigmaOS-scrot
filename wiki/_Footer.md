@@ -1,0 +1,1 @@
+**SigmaOS-scrot** · [Repository](https://github.com/AaryanSinghChauhan09/SigmaOS-scrot) · [Issues](https://github.com/AaryanSinghChauhan09/SigmaOS-scrot/issues) · [SigmaOS Wiki](https://github.com/AaryanSinghChauhan09/SigmaOS/wiki)
